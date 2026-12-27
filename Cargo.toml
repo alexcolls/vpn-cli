@@ -1,0 +1,30 @@
+[package]
+name = "vpn-cli"
+version = "3.0.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+description = "One command for every VPN: picks the best, fails over, and routes per app and per site"
+repository = "https://github.com/alexcolls/vpn-cli"
+keywords = ["vpn", "wireguard", "openvpn", "privacy", "cli"]
+categories = ["command-line-utilities", "network-programming"]
+
+[[bin]]
+name = "vpn"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+ratatui = "0.30"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+signal-hook = "0.3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
