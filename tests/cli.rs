@@ -2,9 +2,12 @@
 //! NetworkManager or the network.
 
 use std::fs;
+use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+
+use serde_json::json;
 
 /// A VPN's program: `connect` and `disconnect` turn it on and off, unless `<name>.fails` is
 /// there, and `status` says which it is. It says how it was called in `said`.
@@ -44,7 +47,9 @@ impl Rig {
         let rig = Rig(std::env::temp_dir().join(format!("vpn-cli-{name}-{}", std::process::id())));
         let _ = fs::remove_dir_all(&rig.0);
         fs::create_dir_all(rig.bin()).unwrap();
-        for tool in ["sh", "cat", "rm", "timeout", "grep", "tr", "printf"] {
+        for tool in [
+            "sh", "cat", "rm", "timeout", "grep", "tr", "printf", "setsid",
+        ] {
             let real = ["/usr/bin", "/bin"].map(|dir| Path::new(dir).join(tool));
             let real = real.into_iter().find(|path| path.exists()).unwrap();
             std::os::unix::fs::symlink(real, rig.bin().join(tool)).unwrap();
@@ -66,15 +71,40 @@ impl Rig {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    fn vpn(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_vpn"))
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_vpn"));
+        command
             .args(args)
             .env_clear()
             .env("PATH", self.bin())
             .env("HOME", &self.0)
-            .stdin(Stdio::null())
-            .output()
-            .unwrap()
+            .stdin(Stdio::null());
+        command
+    }
+
+    fn vpn(&self, args: &[&str]) -> Output {
+        self.command(args).output().unwrap()
+    }
+
+    /// Sends `vpn mcp` each of `requests` once the one before is answered, and gives the answers.
+    fn mcp(&self, requests: &[serde_json::Value]) -> Vec<serde_json::Value> {
+        let mut command = self.command(&["mcp"]);
+        let mut server = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut to = server.stdin.take().unwrap();
+        let mut from = BufReader::new(server.stdout.take().unwrap()).lines();
+        let answers = requests.iter().map(|request| {
+            writeln!(to, "{request}").unwrap();
+            serde_json::from_str(&from.next().unwrap().unwrap()).unwrap()
+        });
+        let answers = answers.collect();
+        drop(to);
+        assert!(server.wait().unwrap().success());
+        assert!(from.next().is_none(), "one answer for each request");
+        answers
     }
 
     fn says(&self, args: &[&str]) -> String {
@@ -254,4 +284,75 @@ fn a_file_is_added_clean_private_and_once() {
     assert!(rig.says(&["site", "list"]).contains("example.com"));
     assert!(rig.vpn(&["remove", "My-home"]).status.success());
     assert!(!kept.exists());
+}
+
+#[test]
+fn an_agent_turns_a_vpn_on_and_off() {
+    let rig = Rig::new("mcp", &["protonvpn", "windscribe-cli"]);
+    // Like some VPNs' programs, this leaves one of its own running, with its output still open.
+    rig.program(
+        "protonvpn",
+        &VPN.replace("exit 0", "[ \"$1\" = connect ] && /bin/sleep 20 &\nexit 0"),
+    );
+    let call = |name: &str, arguments: serde_json::Value| {
+        json!({ "jsonrpc": "2.0", "id": name, "method": "tools/call",
+            "params": { "name": name, "arguments": arguments } })
+    };
+    let start = std::time::Instant::now();
+    let said = rig.mcp(&[
+        json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "t", "version": "1" } } }),
+        call("vpn_kill_switch", json!({ "state": "on" })),
+        call("vpn_connect", json!({ "name": "windscribe", "country": " --exec" })),
+        call("vpn_connect", json!({ "nome": "proton" })),
+        call("vpn_connect", json!({ "name": "proton", "country": "CH" })),
+        call("vpn_status", json!({})),
+        call("vpn_disconnect", json!({})),
+        call("vpn_run", json!({})),
+    ]);
+    assert!(start.elapsed().as_secs() < 20, "it waited for the program");
+    assert_eq!(said[0]["result"]["protocolVersion"], "2025-06-18");
+    let text = |at: usize| said[at]["result"]["content"][0]["text"].as_str().unwrap();
+    let failed: Vec<_> = (1..7).map(|at| &said[at]["result"]["isError"]).collect();
+    assert_eq!(failed, [true, true, true, false, false, false], "{said:#?}");
+    assert!(text(1).contains("no VPN is on"), "{}", text(1));
+    assert!(text(4).contains("Proton VPN is on"), "{}", text(4));
+    let status: serde_json::Value = serde_json::from_str(text(5)).unwrap();
+    assert_eq!(status["on"][0], "Proton VPN");
+    assert_eq!(rig.on(), "");
+    assert_eq!(said[7]["error"]["code"], -32602);
+    assert!(!rig.said().contains("exec"), "{}", rig.said());
+}
+
+#[test]
+fn an_agent_can_speak_the_revision_without_a_handshake() {
+    let rig = Rig::new("mcp-newest", &[]);
+    let ask = |method: &str, version: &str| {
+        json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": { "_meta": {
+            "io.modelcontextprotocol/protocolVersion": version,
+            "io.modelcontextprotocol/clientCapabilities": {} } } })
+    };
+    let said = rig.mcp(&[
+        ask("server/discover", "2026-07-28"),
+        ask("tools/list", "2026-07-28"),
+        ask("tools/list", "1900-01-01"),
+        ask("ping", "2026-07-28"),
+        json!("not a request"),
+    ]);
+    assert_eq!(said[0]["result"]["supportedVersions"][0], "2026-07-28");
+    for result in [&said[0]["result"], &said[1]["result"]] {
+        assert_eq!(result["resultType"], "complete");
+        assert!(result["ttlMs"].is_u64() && result["cacheScope"].is_string());
+    }
+    let tools = said[1]["result"]["tools"].as_array().unwrap();
+    assert!(
+        tools
+            .iter()
+            .all(|tool| tool["inputSchema"]["type"] == "object")
+    );
+    let codes: Vec<_> = said[2..]
+        .iter()
+        .map(|said| &said["error"]["code"])
+        .collect();
+    assert_eq!(codes, [-32022, -32601, -32600]);
 }
