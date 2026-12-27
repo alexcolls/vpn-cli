@@ -1,0 +1,61 @@
+# Builds the binaries on every pull request, and publishes them when a version is tagged.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAGGED: ${{ startsWith(github.ref, 'refs/tags/v') }}
+      # Rust's own linker does for both: nothing here is in C.
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag, Cargo.toml and CHANGELOG.md agree
+        if: env.TAGGED == 'true'
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          grep -qx "version = \"$version\"" Cargo.toml
+          grep -q "^## \[$version\]" CHANGELOG.md
+      - run: rustup toolchain install stable --profile minimal --target x86_64-unknown-linux-musl,aarch64-unknown-linux-musl && rustup default stable
+      - run: cargo build --locked --release --target x86_64-unknown-linux-musl --target aarch64-unknown-linux-musl
+      - name: Pack them with everyone's licences
+        run: |
+          mkdir dist
+          cargo metadata --locked --format-version 1 --filter-platform x86_64-unknown-linux-musl |
+            jq -r '.packages[] | select(.source) | "\(.name) \(.version) \(.license) \(.manifest_path)"' |
+            while read -r name version rest; do
+              echo "== $name $version: ${rest% *}"
+              find "$(dirname "${rest##* }")" -maxdepth 1 -iname 'licen[sc]e*' -type f -exec cat {} +
+            done > THIRD-PARTY-LICENSES
+          for arch in x86_64 aarch64; do
+            tar -czf "dist/vpn-cli-$arch-linux.tar.gz" --owner=0 --group=0 LICENSE README.md THIRD-PARTY-LICENSES \
+              -C "target/$arch-unknown-linux-musl/release" vpn
+          done
+          cd dist && sha256sum -- *.tar.gz | tee SHA256SUMS
+      - name: Run both
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-user
+          target/x86_64-unknown-linux-musl/release/vpn --version
+          qemu-aarch64 target/aarch64-unknown-linux-musl/release/vpn --version
+      - uses: actions/attest-build-provenance@v4
+        if: env.TAGGED == 'true'
+        with:
+          subject-path: dist/*.tar.gz
+      - name: Publish
+        if: env.TAGGED == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="## [${GITHUB_REF_NAME#v}]" 'index($0, v) == 1 { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "vpn-cli ${GITHUB_REF_NAME#v}" --notes-file notes.md
