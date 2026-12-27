@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - 2026-12-27
+
+### Added
+- An MCP server, `vpn mcp`, so that AI agents can use your VPNs. Its 12 tools see what's on, check for
+  leaks, turn VPNs on and off, keep one on, and set the kill switch and site rules
+- An agent can't install a VPN, sign in, touch your files or run programs. Nor can it cut off its own
+  internet by turning the kill switch on without a VPN, or the VPN off while the kill switch is on
+
 ## [3.0.0] - 2026-12-27
 
 vpn-cli is now a manager for every VPN rather than a wrapper around ProtonVPN, rewritten in Rust and
@@ -173,6 +181,7 @@ First public release of VPN-CLI with ProtonVPN integration.
 
 | Version | Date       | Key Features                                    |
 |---------|------------|-------------------------------------------------|
+| 3.1.0   | 2026-12-27 | MCP server for AI agents                        |
 | 3.0.0   | 2026-12-27 | Every VPN, routing by app and site, kill switch |
 | 2.0.0   | 2025-10-01 | Multi-provider support, Free VPN, No account   |
 | 1.0.0   | 2025-10-01 | Initial release with ProtonVPN integration     |
