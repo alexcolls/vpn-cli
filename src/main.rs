@@ -8,6 +8,7 @@ mod measure;
 mod providers;
 mod sites;
 mod sys;
+mod tui;
 mod tunnel;
 mod vpngate;
 
@@ -203,7 +204,11 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<ExitCode> {
     let Some(command) = cli.command else {
-        Cli::command().print_help()?;
+        if sys::has_terminal() {
+            tui::run()?;
+        } else {
+            Cli::command().print_help()?;
+        }
         return Ok(ExitCode::SUCCESS);
     };
     match command {
