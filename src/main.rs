@@ -7,6 +7,7 @@ mod lock;
 mod measure;
 mod providers;
 mod sys;
+mod tunnel;
 mod vpngate;
 
 use std::path::PathBuf;
@@ -108,8 +109,54 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Run one app through a tunnel, or through several, one inside the other
+    #[command(
+        after_help = "Examples:\n  vpn run --via vpngate:JP curl https://example.com\n  vpn run --via home,vpngate bash"
+    )]
+    Run {
+        /// The tunnels, the first nearest to you: files you added, vpngate or vpngate:JP
+        #[arg(long, value_delimiter = ',', required = true)]
+        via: Vec<String>,
+        /// Don't look up where the app is seen from
+        #[arg(short, long)]
+        quiet: bool,
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true, required = true)]
+        command: Vec<String>,
+    },
     #[command(hide = true)]
     RootLock { state: Switch },
+    #[command(hide = true)]
+    RootRun {
+        #[arg(long)]
+        uid: u32,
+        #[arg(long)]
+        gid: u32,
+        #[arg(long)]
+        env: PathBuf,
+        #[arg(long)]
+        hop: Vec<PathBuf>,
+        #[arg(long)]
+        quiet: bool,
+        #[arg(last = true)]
+        command: Vec<String>,
+    },
+    /// What OpenVPN runs once it's connected. It adds words of its own after these.
+    #[command(hide = true)]
+    RootHook {
+        place: String,
+        from: String,
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        rest: Vec<String>,
+    },
+    #[command(hide = true)]
+    Enter {
+        #[arg(long)]
+        env: PathBuf,
+        #[arg(long)]
+        quiet: bool,
+        #[arg(last = true)]
+        command: Vec<String>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -144,7 +191,10 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 println!("Left out, as vpn doesn't use them or they run programs:");
                 dropped.iter().for_each(|line| println!("  {line}"));
             }
-            println!("Added {0}. Whole computer: vpn connect {0}.", tunnel.name);
+            println!(
+                "Added {0}. Whole computer: vpn connect {0}. One app: vpn run --via {0} APP",
+                tunnel.name
+            );
         }
         Cmd::Remove { name } => match providers::find(&name)? {
             Target::File(tunnel) => {
@@ -220,7 +270,39 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Cmd::Stats { json, .. } => stats(json)?,
         Cmd::Lock { state } => lock::set(state == Switch::On)?,
         Cmd::Check { json } => return check(json),
+        Cmd::Run {
+            via,
+            quiet,
+            command,
+        } => {
+            let code = tunnel::run_app(&via, &command, quiet)?;
+            return Ok(ExitCode::from(u8::try_from(code).unwrap_or(1)));
+        }
         Cmd::RootLock { state } => lock::set_as_root(state == Switch::On)?,
+        Cmd::RootRun {
+            uid,
+            gid,
+            env,
+            hop,
+            quiet,
+            command,
+        } => {
+            let code = tunnel::run_as_root(&tunnel::AsRoot {
+                uid,
+                gid,
+                env,
+                hops: hop,
+                quiet,
+                command,
+            })?;
+            return Ok(ExitCode::from(u8::try_from(code).unwrap_or(1)));
+        }
+        Cmd::RootHook { place, from, .. } => tunnel::hook(&place, &from)?,
+        Cmd::Enter {
+            env,
+            quiet,
+            command,
+        } => tunnel::enter(&env, quiet, &command)?,
     }
     Ok(ExitCode::SUCCESS)
 }
