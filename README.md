@@ -27,6 +27,7 @@ $ vpn site add example.org --via work && vpn site on       # one site, through a
   falls back to your own.
 - **Kill switch and leak check** for IPv4, IPv6 and DNS.
 - **Telemetry that stays home.** Measurements are kept on your computer and never sent.
+- **Ready for AI agents**, through a built-in [MCP server](#ai-agents).
 
 vpn-cli is free and has no accounts, servers or ads. It isn't affiliated with any VPN listed here.
 
@@ -183,6 +184,44 @@ The kill switch covers your programs and containers. It still allows your local 
 on it, which would tell the names you look up. `vpn check` exits with 1 when something leaks, so
 scripts can use it.
 
+## AI agents
+
+`vpn mcp` is an [MCP](https://modelcontextprotocol.io) server, so Claude, Cursor or any other agent
+that speaks MCP can use your VPNs: "put me in Japan", "am I leaking?". In Claude Code:
+
+```sh
+claude mcp add --scope user vpn -- vpn mcp
+```
+
+Elsewhere, add it to the agent's settings, with the whole path to `vpn`:
+
+```json
+{
+  "mcpServers": {
+    "vpn": { "command": "/home/you/.local/bin/vpn", "args": ["mcp"] }
+  }
+}
+```
+
+| Tool | What it does |
+|---|---|
+| `vpn_status`, `vpn_list`, `vpn_places`, `vpn_check`, `vpn_site_list` | Look, and change nothing. They're marked read-only, so your agent can allow them without asking |
+| `vpn_connect`, `vpn_disconnect` | Turn a VPN on or off |
+| `vpn_auto_start`, `vpn_auto_stop` | Keep a VPN on in the background |
+| `vpn_kill_switch` | The kill switch |
+| `vpn_site_edit`, `vpn_site_rules` | Rules for single sites |
+
+- **What's left to you.** An agent can't install a VPN, sign in, add or remove your files, or run a
+  program with `vpn run`.
+- **It won't cut itself off.** It can't turn the kill switch on without a VPN, or the VPN off while
+  the kill switch is on.
+- **Your password.** The kill switch and site rules need root, and the server never sees your
+  password. To be asked for it in a window, install `ssh-askpass` and give the server the variables
+  `SUDO_ASKPASS=/usr/bin/ssh-askpass` and `DISPLAY`. Otherwise the agent tells you what to run in a
+  terminal. Don't let `sudo` run `vpn` without a password: any program of yours could then become root.
+- **What the agent sees**, your IP address and your VPNs' names among it, goes to whoever runs its
+  model.
+
 ## Privacy
 
 **What vpn-cli keeps**, in `~/.config/vpn-cli`, readable only by you:
@@ -237,6 +276,7 @@ VPNs' own programs and installers contact their makers.
 | `vpn lock on\|off`, `vpn check` | The kill switch, and the leak check |
 | `vpn run --via A[,B] [--quiet] COMMAND…` | Run one app through one or more tunnels |
 | `vpn site add\|list\|rm\|on\|off` | Rules for single sites |
+| `vpn mcp` | Let an AI agent use vpn: its program starts this |
 
 `list`, `status`, `stats`, `check` and `site list` take `--json`. `vpn help COMMAND` says more.
 

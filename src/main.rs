@@ -4,6 +4,7 @@
 
 mod files;
 mod lock;
+mod mcp;
 mod measure;
 mod providers;
 mod sites;
@@ -130,6 +131,8 @@ enum Cmd {
         #[command(subcommand)]
         command: SiteCmd,
     },
+    /// Let an AI agent use vpn, over MCP. The agent's program starts this itself
+    Mcp,
     #[command(hide = true)]
     RootLock { state: Switch },
     #[command(hide = true)]
@@ -316,6 +319,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             return Ok(ExitCode::from(u8::try_from(code).unwrap_or(1)));
         }
         Cmd::Site { command } => site(command)?,
+        Cmd::Mcp => mcp::serve()?,
         Cmd::RootLock { state } => lock::set_as_root(state == Switch::On)?,
         Cmd::RootSites {
             state: Switch::On,
