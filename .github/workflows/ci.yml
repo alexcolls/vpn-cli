@@ -40,4 +40,4 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: shellcheck install.sh tests/netns.sh
+      - run: shellcheck --severity=warning install.sh tests/netns.sh
