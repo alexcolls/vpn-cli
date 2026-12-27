@@ -41,6 +41,7 @@ tests.
 | `src/sites.rs` | Per-site rules |
 | `src/lock.rs` | The kill switch and the leak check |
 | `src/tui.rs` | The terminal UI |
+| `src/mcp.rs` | The MCP server, and the table of its tools |
 | `src/sys.rs` | Running programs, becoming root and private files |
 
 ## Add a VPN
