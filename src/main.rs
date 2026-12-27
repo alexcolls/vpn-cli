@@ -6,6 +6,7 @@ mod files;
 mod lock;
 mod measure;
 mod providers;
+mod sites;
 mod sys;
 mod tunnel;
 mod vpngate;
@@ -123,8 +124,18 @@ enum Cmd {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true, required = true)]
         command: Vec<String>,
     },
+    /// Send some sites through a tunnel, and leave the rest as it is
+    Site {
+        #[command(subcommand)]
+        command: SiteCmd,
+    },
     #[command(hide = true)]
     RootLock { state: Switch },
+    #[command(hide = true)]
+    RootSites {
+        state: Switch,
+        spec: Option<PathBuf>,
+    },
     #[command(hide = true)]
     RootRun {
         #[arg(long)]
@@ -157,6 +168,27 @@ enum Cmd {
         #[arg(last = true)]
         command: Vec<String>,
     },
+}
+
+#[derive(Subcommand)]
+enum SiteCmd {
+    /// Add a rule for a domain and those under it, or for addresses such as 203.0.113.0/24
+    Add {
+        site: String,
+        #[arg(long)]
+        via: String,
+    },
+    /// Show the rules
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Remove a rule
+    Rm { site: String },
+    /// Put the rules in place, or put them in again after a change
+    On,
+    /// Take them away
+    Off,
 }
 
 fn main() -> ExitCode {
@@ -278,7 +310,13 @@ fn run(cli: Cli) -> Result<ExitCode> {
             let code = tunnel::run_app(&via, &command, quiet)?;
             return Ok(ExitCode::from(u8::try_from(code).unwrap_or(1)));
         }
+        Cmd::Site { command } => site(command)?,
         Cmd::RootLock { state } => lock::set_as_root(state == Switch::On)?,
+        Cmd::RootSites {
+            state: Switch::On,
+            spec: Some(spec),
+        } => sites::on_as_root(&spec)?,
+        Cmd::RootSites { .. } => sites::off_as_root()?,
         Cmd::RootRun {
             uid,
             gid,
@@ -411,7 +449,7 @@ fn status(json: bool) -> Result<()> {
     let on: Vec<&str> = on.iter().map(Target::name).collect();
     if json {
         let status = json!({
-            "on": on, "seen": seen, "kill_switch": lock::is_on(),
+            "on": on, "seen": seen, "kill_switch": lock::is_on(), "sites": sites::is_on(),
             "auto": is_auto(),
         });
         println!("{}", serde_json::to_string_pretty(&status)?);
@@ -431,6 +469,7 @@ fn status(json: bool) -> Result<()> {
     );
     let switch = |on| if on { "on" } else { "off" };
     println!("Kill switch  {}", switch(lock::is_on()));
+    println!("Site rules   {}", switch(sites::is_on()));
     if is_auto() {
         println!("Auto         running in the background");
     }
@@ -499,6 +538,49 @@ fn check(json: bool) -> Result<ExitCode> {
     } else {
         ExitCode::FAILURE
     })
+}
+
+fn site(command: SiteCmd) -> Result<()> {
+    match command {
+        SiteCmd::Add { site, via } => {
+            let site = sites::add(&site, &via)?;
+            println!(
+                "{} goes through {}, once you run `vpn site on`",
+                site.site, site.via
+            );
+        }
+        SiteCmd::List { json: true } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(
+                    &json!({ "on": sites::is_on(), "sites": sites::all()? })
+                )?
+            );
+        }
+        SiteCmd::List { json: false } => {
+            println!(
+                "Site rules are {}",
+                if sites::is_on() { "on" } else { "off" }
+            );
+            sites::all()?
+                .iter()
+                .for_each(|site| println!("{:<32} {}", site.site, site.via));
+        }
+        SiteCmd::Rm { site } => {
+            sites::remove(&site)?;
+            println!(
+                "Removed{}",
+                if sites::is_on() {
+                    ": `vpn site on` applies it"
+                } else {
+                    ""
+                }
+            );
+        }
+        SiteCmd::On => sites::turn_on()?,
+        SiteCmd::Off => sites::turn_off()?,
+    }
+    Ok(())
 }
 
 const AUTO: &str = "vpn-cli-auto.service";
