@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-27
+
+vpn-cli is now a manager for every VPN rather than a wrapper around ProtonVPN, rewritten in Rust and
+released under the MIT licence.
+
+### Added
+- Proton VPN, Windscribe, AdGuard VPN, Cloudflare WARP, Tailscale, Mullvad, IVPN, NordVPN, ExpressVPN
+  and Private Internet Access, each through its own Linux program: `vpn list`, `install`, `login`
+- Your own WireGuard and OpenVPN files: `vpn add` and `remove`
+- Picking the best VPN from what's been measured, by speed or by privacy: `vpn connect --goal`
+- Failover to the next VPN: `vpn auto`, in the background too
+- `vpn bench` and `vpn stats`. Measurements stay on your computer for 30 days
+- One app through one or more tunnels: `vpn run --via A,B`
+- Single sites through a tunnel, by domain or address: `vpn site`
+- A kill switch, `vpn lock`, and a leak check for IPv4, IPv6 and DNS, `vpn check`
+- A terminal UI: `vpn` on its own
+- `--json` for scripts
+- Builds for x86-64 and ARM64, with checksums and build provenance
+
+### Changed
+- **Breaking:** `vpn connect` picks the best VPN instead of the one chosen in `vpn setup`
+- **Breaking:** `vpn status` prints something else, and has `--json`
+- **Breaking:** `install.sh` downloads a release instead of linking to a copy of the repository
+- Proton VPN goes through `protonvpn`, as `protonvpn-cli` is retired
+
+### Removed
+- **Breaking:** macOS support, as the routing is built on what Linux offers
+- **Breaking:** `vpn setup`, `switch` and `history`
+
+### Fixed
+- VPN Gate never connected: its server list was read wrongly
+
+### Security
+- VPN Gate's configurations ran as root just as they were downloaded, and could run commands. They're
+  now rebuilt from settings known to be safe, and the server's name is checked
+- Disconnecting ended every OpenVPN on the computer, and now ends only its own
+
 ## [2.0.0] - 2025-10-01
 
 ### 🎉 Major Release - Multi-Provider Support
@@ -136,6 +173,7 @@ First public release of VPN-CLI with ProtonVPN integration.
 
 | Version | Date       | Key Features                                    |
 |---------|------------|-------------------------------------------------|
+| 3.0.0   | 2026-12-27 | Every VPN, routing by app and site, kill switch |
 | 2.0.0   | 2025-10-01 | Multi-provider support, Free VPN, No account   |
 | 1.0.0   | 2025-10-01 | Initial release with ProtonVPN integration     |
 

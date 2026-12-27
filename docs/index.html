@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>vpn-cli: one command for every VPN</title>
+<meta name="description" content="Free, open source VPN manager for Linux. It turns on the VPN that works best, moves to the next when it fails, and routes single apps and sites through tunnels of their own.">
+<meta property="og:title" content="vpn-cli: one command for every VPN">
+<meta property="og:description" content="Free, open source VPN manager for Linux: best pick, failover, routing by app and site, and a kill switch.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://alexcolls.github.io/vpn-cli/">
+<link rel="canonical" href="https://alexcolls.github.io/vpn-cli/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 24h8L22 8h8' fill='none' stroke='%230a5fd6' stroke-width='6'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23fff' stroke='%2316202e' stroke-width='4'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #fff; --ink: #16202e; --soft: #556274; --rule: #d9dfe7; --panel: #f1f4f8;
+  --blue: #0a5fd6; --red: #d02430; --green: #0a7d43; --amber: #b87400;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #10171f; --ink: #e9eef4; --soft: #9dabbb; --rule: #2b3743; --panel: #18222d;
+    --blue: #64a2ff; --red: #ff7570; --green: #43c988; --amber: #f3b544;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 1.0625rem/1.55 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+.wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.25rem; }
+a { color: var(--blue); text-underline-offset: .18em; }
+a:focus-visible, button:focus-visible, .scroll:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+code, pre, .cmd { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; font-size: .92em; }
+h1, h2, h3 { line-height: 1.1; letter-spacing: -.02em; text-wrap: balance; }
+h1 { font-size: clamp(2.5rem, 7vw, 4.75rem); margin: 0; max-width: 14ch; }
+h2 { font-size: clamp(1.6rem, 3.6vw, 2.35rem); margin: 0 0 .75rem; }
+h3 { font-size: 1.2rem; margin: 0 0 .35rem; letter-spacing: -.01em; }
+p { margin: 0 0 1rem; max-width: 62ch; }
+.lead { font-size: 1.25rem; color: var(--soft); max-width: 52ch; margin: 1.25rem 0 1.75rem; }
+section { padding: 3.5rem 0; border-top: 1px solid var(--rule); }
+
+header.top { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: baseline; padding: 1.25rem 0; }
+header.top strong { font-size: 1.15rem; margin-right: auto; }
+header.top a { color: var(--ink); text-decoration: none; }
+header.top a:hover { text-decoration: underline; }
+@media (max-width: 30rem) { header.top { gap: .5rem 1rem; font-size: .95rem; } }
+.hero { padding: 2.5rem 0 1rem; }
+
+.cmd {
+  display: flex; align-items: center; gap: .75rem; background: var(--panel); border: 1px solid var(--rule);
+  border-radius: .5rem; padding: .5rem .5rem .5rem 1rem; max-width: 100%; width: fit-content;
+}
+.cmd code { overflow-x: auto; white-space: nowrap; padding: .35rem 0; font-size: 1em; }
+.cmd button {
+  flex: none; font: 600 .9rem "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--bg); background: var(--ink);
+  border: 0; border-radius: .3rem; padding: .55rem .9rem; min-width: 5.2rem; cursor: pointer;
+}
+.small { font-size: .95rem; color: var(--soft); margin-top: .75rem; max-width: none; }
+
+.map { display: block; width: 100%; height: auto; margin: 2rem 0 1rem; }
+.map.tall { display: none; }
+.map text { fill: var(--ink); font: 600 15px "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.map .note { fill: var(--soft); font-weight: 400; }
+.map path { fill: none; stroke-width: 10; stroke-linejoin: round; stroke-linecap: round; }
+.map .stop { fill: var(--bg); stroke: var(--ink); stroke-width: 4; }
+.b { stroke: var(--blue); } .r { stroke: var(--red); } .g { stroke: var(--green); } .a { stroke: var(--amber); }
+@media (max-width: 44rem) { .map.wide { display: none; } .map.tall { display: block; max-width: 24rem; margin-inline: auto; } }
+
+.lines { list-style: none; margin: 2rem 0 0; padding: 0; }
+.lines li { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr) minmax(0, 1.15fr); gap: 0 1.5rem; }
+.lines .rail { position: relative; }
+.lines .rail::before { content: ""; position: absolute; left: .8rem; top: 0; bottom: 0; width: .65rem; background: var(--line); }
+.lines .rail::after {
+  content: ""; position: absolute; left: .475rem; top: .1rem; width: 1.3rem; height: 1.3rem; border-radius: 50%;
+  background: var(--bg); border: 4px solid var(--ink);
+}
+.lines li:first-child .rail::before { top: .5rem; }
+.lines li:last-child .rail::before { bottom: auto; height: 1rem; }
+.lines .what { padding-bottom: 2.25rem; }
+.lines .what p { margin: 0; color: var(--soft); }
+.lines pre { margin: 0 0 2.25rem; }
+pre { background: var(--panel); border: 1px solid var(--rule); border-radius: .5rem; padding: .85rem 1rem; overflow-x: auto; line-height: 1.6; }
+@media (max-width: 44rem) {
+  .lines li { grid-template-columns: 2.25rem minmax(0, 1fr); }
+  .lines .rail { grid-row: span 2; }
+  .lines .what { padding-bottom: .75rem; }
+}
+
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem 3.5rem; }
+ul.plain { margin: 0; padding-left: 1.1rem; }
+ul.plain li { margin-bottom: .55rem; max-width: 58ch; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 34rem; }
+th, td { text-align: left; padding: .6rem 1rem .6rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-size: .95rem; color: var(--soft); font-weight: 600; }
+.warn { border-left: .5rem solid var(--amber); padding: .25rem 0 .25rem 1.1rem; margin: 1.75rem 0 0; }
+footer { border-top: 1px solid var(--rule); padding: 2rem 0 3rem; color: var(--soft); font-size: .95rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <strong>vpn-cli</strong>
+  <a href="#routes">Routes</a>
+  <a href="#vpns">VPNs</a>
+  <a href="#privacy">Privacy</a>
+  <a href="https://github.com/alexcolls/vpn-cli">GitHub</a>
+</header>
+
+<main>
+<div class="hero">
+  <h1>One command for every VPN</h1>
+  <p class="lead">vpn-cli turns on the VPN that works best from where you are, and moves to the next when it
+  fails. A single app or site can take a route of its own. Free and open source, for Linux.</p>
+  <div class="cmd"><code id="install">curl -fsSL https://raw.githubusercontent.com/alexcolls/vpn-cli/main/install.sh | sh</code><button type="button" id="copy">Copy</button></div>
+  <p class="small">One file, checked against its checksum, with no root needed. Or <a href="https://github.com/alexcolls/vpn-cli#install">build it from source</a>.</p>
+
+  <svg class="map wide" viewBox="0 0 1040 372" role="img" aria-labelledby="map-title">
+    <title id="map-title">A transit map of four routes from your computer. Firefox goes through home, then VPN Gate in Japan. Everything else goes through the best VPN, Proton. example.org goes through work. The way with no VPN is closed.</title>
+    <path class="r" d="M90 186 L200 76 H810 L920 186"/>
+    <path class="b" d="M90 186 H920"/>
+    <path class="g" d="M90 186 L180 276 H830 L920 186"/>
+    <path class="a" d="M90 186 V330"/><path class="a" d="M66 332 H114"/>
+    <circle class="stop" cx="90" cy="186" r="19"/>
+    <circle class="stop" cx="440" cy="76" r="12"/><circle class="stop" cx="700" cy="76" r="12"/>
+    <circle class="stop" cx="570" cy="186" r="12"/>
+    <circle class="stop" cx="570" cy="276" r="12"/>
+    <circle class="stop" cx="920" cy="186" r="26"/>
+    <text x="58" y="191" text-anchor="end">You</text>
+    <text x="215" y="48">Firefox</text>
+    <text x="440" y="48" text-anchor="middle">home</text><text x="700" y="48" text-anchor="middle">VPN Gate, Japan</text>
+    <text x="215" y="160">Everything else</text>
+    <text x="570" y="160" text-anchor="middle">Proton VPN</text>
+    <text x="215" y="312">example.org</text>
+    <text x="570" y="312" text-anchor="middle">work</text>
+    <text x="130" y="350">No VPN<tspan class="note" dx="8">closed by the kill switch</tspan></text>
+    <text x="958" y="191">Internet</text>
+  </svg>
+  <svg class="map tall" viewBox="0 0 360 470" role="img" aria-labelledby="map-title-tall">
+    <title id="map-title-tall">A transit map of four routes from your computer. Firefox goes through home, then VPN Gate in Japan. Everything else goes through the best VPN, Proton. example.org goes through work. The way with no VPN is closed.</title>
+    <path class="r" d="M170 50 L60 130 V340 L170 420"/>
+    <path class="b" d="M170 50 V420"/>
+    <path class="g" d="M170 50 L280 130 V340 L170 420"/>
+    <path class="a" d="M170 50 H310"/><path class="a" d="M312 30 V70"/>
+    <circle class="stop" cx="170" cy="50" r="17"/>
+    <circle class="stop" cx="60" cy="200" r="11"/><circle class="stop" cx="60" cy="290" r="11"/>
+    <circle class="stop" cx="170" cy="245" r="11"/><circle class="stop" cx="280" cy="245" r="11"/>
+    <circle class="stop" cx="170" cy="420" r="22"/>
+    <text x="140" y="38" text-anchor="end">You</text>
+    <text x="300" y="34" text-anchor="end" class="note">No VPN: closed</text>
+    <text x="8" y="112">Firefox</text>
+    <text x="78" y="205">home</text><text x="78" y="290">VPN</text><text x="78" y="308">Gate</text>
+    <text x="186" y="242">Proton</text><text x="186" y="260">VPN</text>
+    <text x="296" y="250">work</text>
+    <text x="262" y="100">example.org</text>
+    <text x="204" y="426">Internet</text>
+  </svg>
+</div>
+
+<section id="routes">
+  <h2>Four ways through</h2>
+  <p>An app or a site with a route of its own never falls back to your own connection. When its tunnel
+  drops, it gets nothing.</p>
+  <ul class="lines">
+    <li style="--line: var(--blue)">
+      <div class="rail"></div>
+      <div class="what"><h3>The whole computer</h3><p>Each VPN is scored by how often it connects and how quick it is. The best one goes on, and the next takes over when it fails.</p></div>
+      <pre><code>vpn connect
+vpn connect --goal privacy
+vpn auto --background</code></pre>
+    </li>
+    <li style="--line: var(--red)">
+      <div class="rail"></div>
+      <div class="what"><h3>One app</h3><p>It gets a network of its own, whose only way out is the tunnel. The rest of the computer isn't affected.</p></div>
+      <pre><code>vpn add ~/Downloads/home.conf
+vpn run --via home firefox</code></pre>
+    </li>
+    <li style="--line: var(--red)">
+      <div class="rail"></div>
+      <div class="what"><h3>One app, several tunnels</h3><p>One inside the other. The first sees you but not where you're going. The last sees where you're going but not you.</p></div>
+      <pre><code>vpn run --via home,vpngate:JP firefox</code></pre>
+    </li>
+    <li style="--line: var(--green)">
+      <div class="rail"></div>
+      <div class="what"><h3>One site</h3><p>A domain and everything under it, or a range of addresses. The rest goes as before.</p></div>
+      <pre><code>vpn site add example.org --via work
+vpn site on</code></pre>
+    </li>
+  </ul>
+</section>
+
+<section id="lock">
+  <div class="two">
+    <div>
+      <h2>Close every other way out</h2>
+      <p>With the kill switch on, your programs and containers have no internet except through a VPN,
+      even while one takes over from another. The leak check tells you whether IPv4, IPv6 or DNS gets
+      out around it.</p>
+    </div>
+    <pre><code>$ vpn lock on
+$ vpn check
+✓ IPv4 goes through the VPN (tun0)
+✓ IPv6 has no way out
+✓ DNS 10.8.0.1 is asked through the VPN (tun0)</code></pre>
+  </div>
+</section>
+
+<section id="vpns">
+  <h2>The VPNs it knows</h2>
+  <p>vpn-cli drives each one's official Linux program, and shows you the official installer before it
+  runs it. You keep your own accounts.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="The VPNs it knows">
+  <table>
+    <thead><tr><th scope="col">VPN</th><th scope="col">Cost</th><th scope="col">Open source app</th><th scope="col">Routes one app or site</th></tr></thead>
+    <tbody>
+      <tr><td>Proton VPN</td><td>Free, no data limit</td><td>Yes</td><td>With its WireGuard file</td></tr>
+      <tr><td>Windscribe</td><td>Free up to 10 GB a month</td><td>Yes</td><td>No</td></tr>
+      <tr><td>AdGuard VPN</td><td>Free up to 3 GB a month</td><td>No</td><td>No</td></tr>
+      <tr><td>Cloudflare WARP</td><td>Free, no account</td><td>No</td><td>No</td></tr>
+      <tr><td>Tailscale</td><td>Free, through a machine of yours</td><td>Yes</td><td>No</td></tr>
+      <tr><td>Mullvad, IVPN, NordVPN, PIA</td><td>Paid</td><td>Yes</td><td>Where they give you a file</td></tr>
+      <tr><td>ExpressVPN</td><td>Paid</td><td>No</td><td>Where it gives you a file</td></tr>
+      <tr><td>VPN Gate</td><td>Free, no account</td><td>Uses OpenVPN</td><td>Yes</td></tr>
+      <tr><td>Your WireGuard and OpenVPN files</td><td>Yours</td><td>Uses theirs</td><td>Yes</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="warn"><p><strong>VPN Gate isn't private.</strong> Volunteers run its servers, and it
+  <a href="https://www.vpngate.net/en/about_abuse.aspx">says</a> it records your real IP address and the
+  sites you connect to for three months or more. Use it to get around a block, not to hide.</p></div>
+</section>
+
+<section id="privacy">
+  <h2>What it measures stays with you</h2>
+  <div class="two">
+    <div>
+      <h3>Kept on your computer</h3>
+      <p>For each try: when, which VPN, which country, whether it worked and how quick it was. For 30 days, or
+      until <code>vpn stats --forget</code>. Never an IP address, a site or an app. Nothing is sent to us:
+      there's no server to send it to.</p>
+    </div>
+    <div>
+      <h3>Contacted, when a command needs it</h3>
+      <ul class="plain">
+        <li>Cloudflare, to learn where the internet sees you, and to time a download in <code>vpn bench</code></li>
+        <li>VPN Gate's list and servers, when you use VPN Gate</li>
+      </ul>
+      <p class="small">This page loads nothing from anyone else, and has no trackers.</p>
+    </div>
+  </div>
+</section>
+
+<section id="limits">
+  <h2>What it doesn't do</h2>
+  <ul class="plain">
+    <li>It runs on Linux only, with NetworkManager.</li>
+    <li>The kill switch doesn't hold back programs that run as root, because the VPNs' own services do.</li>
+    <li>The kill switch and site rules end at a restart.</li>
+    <li>Rules for domains miss apps with encrypted DNS of their own, as browsers can have.</li>
+    <li>A VPN hides your address, not who you are. If your safety depends on anonymity, use <a href="https://www.torproject.org/">Tor</a>.</li>
+  </ul>
+</section>
+</main>
+
+<footer>
+  <p>Released under the <a href="https://github.com/alexcolls/vpn-cli/blob/main/LICENSE">MIT licence</a>.
+  <a href="https://github.com/alexcolls/vpn-cli#readme">Documentation</a>,
+  <a href="https://github.com/alexcolls/vpn-cli/releases">releases</a>,
+  <a href="https://github.com/alexcolls/vpn-cli/blob/main/CONTRIBUTING.md">contributing</a>,
+  <a href="https://github.com/alexcolls/vpn-cli/blob/main/SECURITY.md">security</a>.
+  Not affiliated with any VPN named here.</p>
+</footer>
+</div>
+<script>
+const copy = document.getElementById("copy");
+copy.addEventListener("click", async () => {
+  const text = document.getElementById("install");
+  try {
+    await navigator.clipboard.writeText(text.textContent);
+    copy.textContent = "Copied";
+  } catch {
+    getSelection().selectAllChildren(text);
+    copy.textContent = "Selected";
+  }
+  setTimeout(() => { copy.textContent = "Copy"; }, 2000);
+});
+</script>
+</body>
+</html>
