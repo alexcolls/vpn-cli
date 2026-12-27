@@ -1,0 +1,11 @@
+name: A VPN to add, or an idea
+description: Support for another VPN, or something else it could do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you'd like to do that you can't today
+      description: For a VPN, link its official Linux program and its commands' documentation.
+    validations:
+      required: true
