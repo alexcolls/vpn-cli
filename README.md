@@ -50,7 +50,7 @@ gh attestation verify vpn-cli-x86_64-linux.tar.gz --repo alexcolls/vpn-cli
 **From source**, with Rust 1.90 or newer:
 
 ```sh
-cargo install --locked --git https://github.com/alexcolls/vpn-cli
+cargo install --locked vpn-cli
 ```
 
 **What it uses.** Provider apps need nothing more. For everything else, on Debian, Ubuntu or Kali:
