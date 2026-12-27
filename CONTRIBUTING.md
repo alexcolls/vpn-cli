@@ -72,4 +72,5 @@ Your contribution is released under the [MIT licence](LICENSE). Everyone taking 
 ## Releasing
 
 Maintainers set the version in `Cargo.toml`, give the changelog its section, merge, and push a tag such
-as `v3.0.1`. The release workflow checks that all three agree, builds both binaries and publishes them.
+as `v3.0.1`. The release workflow checks that all three agree, builds both binaries and publishes them,
+then publishes the crate to crates.io.

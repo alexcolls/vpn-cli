@@ -59,3 +59,21 @@ jobs:
         run: |
           awk -v v="## [${GITHUB_REF_NAME#v}]" 'index($0, v) == 1 { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "vpn-cli ${GITHUB_REF_NAME#v}" --notes-file notes.md
+
+  # Its own job, after the release: a crates.io version is permanent, and this can be re-run alone.
+  crate:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      # Trusted publishing: crates.io trusts this workflow, so there is no token to store.
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - run: cargo publish --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
